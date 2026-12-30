@@ -313,6 +313,44 @@ function rpm_installed --description "List installed RPM packages by install dat
             return 0
     end
 
+    # ---- Reject extra arguments ----
+    # Each command takes a fixed number of words. Anything after them is an error.
+    set -l cmd $arg
+    set -l first 1
+    if contains -- "$cmd" count stats
+        set first 2
+        set cmd (string lower -- $argv[2])
+    end
+    set -l used 0
+    switch "$cmd"
+        case ''
+            set used 0
+        case today td yesterday yd this-week tw last-week lw this-month tm last-month lm per-day per-week --refresh
+            set used 1
+        case days on last package --cache
+            set used 2
+        case month
+            set used 2
+            set -l n (math $first + 1)
+            string match -qr '^[A-Za-z]+$' -- "$argv[$n]"; and set used 3
+        case since until
+            set used 2
+            set -l other until
+            test "$cmd" = until; and set other since
+            set -l n (math $first + 2)
+            test (string lower -- "$argv[$n]") = $other; and set used 4
+        case '*'
+            # Unknown command: the main switch below reports it
+            set used (count $argv)
+    end
+    set -l last (math "max(0, $first + $used - 1)")
+    if test (count $argv) -gt $last
+        set -l n (math $last + 1)
+        echo "❌ Unknown argument: '$argv[$n]'" >&2
+        echo "   Run: rpm_installed --help" >&2
+        return 1
+    end
+
     # ---- Cache toggle ----
     if test "$arg" = --cache
         set -l subcmd (string lower -- $argv[2])
